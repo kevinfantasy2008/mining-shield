@@ -72,8 +72,9 @@ curl -fsSL https://raw.githubusercontent.com/kevinfantasy2008/mining-shield/main
 >
 > ```yaml
 > # server.yaml（VPS）                   →  # agent.yaml（矿场机器）
-> path: "/ab12cd34ef56"                 →    url: "wss://你的域名/ab12cd34ef56"
-> token: "61fa..."                      →    token: "61fa..."   # 原样复制，一字不差
+> path: "/ab12cd34ef56"                 →    servers:
+> token: "61fa..."                      →      - url: "wss://你的域名/ab12cd34ef56"
+>                                       →        token: "61fa..."   # 原样复制，一字不差
 > ```
 >
 > 即 `url = wss://` + 你的域名 + path 的值。两端 token/path 不一致时服务器会返回 404 拒绝连接。日志出现 `tunnel established` 即为成功。
@@ -188,6 +189,27 @@ CF 免费版 WebSocket 空闲超时约 100 秒；本地端 `ping_interval: 25s` 
 ### 信任边界提醒
 
 开 CF 代理意味着 Cloudflare 作为中间人能解密看到你的隧道流量（token、矿工地址等）。这是 CDN 隐藏源站 IP 的固有代价。如果你的首要威胁是「按 IP/域名封锁」，这个交换划算；如果首要威胁是「流量内容保密性极端敏感」，则不开 CF 代理、直连 VPS（此时 Nginx 上用 Let's Encrypt 证书，`deploy/nginx.conf` 里的配置即为直连模式写法）。
+
+## 多服务器备份（可选）
+
+agent 的 `servers` 是列表，天然支持多服务器 failover：断线后按列表顺序轮换拨号 + 指数退避，主服务器宕机时自动切到备机，无需人工干预。
+
+部署第二台 VPS 的步骤（以 `video2.your-domain.com` 为例）：
+
+1. 新 VPS 上跑 `install-server.sh`（`DOMAIN=video2.your-domain.com`）；
+2. **直接复制第一台的 `/etc/mining-shield/server.yaml` 到第二台**——path/token/矿池路由保持一致，agent 端无需区分；然后重跑一次安装脚本（它会从 server.yaml 提取 path/token 重写 Nginx 配置），或手动同步 Nginx 配置中的 `location` 路径和 token 校验；
+3. 域名用**不同的子域名**（不要和主服务器共用同一个 A 记录轮询，故障时不可控），同样走 Cloudflare 橙云代理；
+4. **Origin 证书可直接复用第一台的**（CF 默认签发的证书含 `*.your-domain.com` 通配），复制 `/etc/nginx/ssl/mining-shield.pem/.key` 即可，无需重新生成；
+5. 第二台的安全组/防火墙同样只放行 CF IP 段；
+6. agent.yaml 加一条服务器即可：
+
+```yaml
+servers:
+  - url: "wss://video.your-domain.com/<path>"    # 主
+    token: "..."
+  - url: "wss://video2.your-domain.com/<path>"   # 备
+    token: "..."
+```
 
 ## 手动构建
 
