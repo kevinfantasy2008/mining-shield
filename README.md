@@ -211,6 +211,53 @@ servers:
     token: "..."
 ```
 
+## 服务管理
+
+安装脚本已把两端注册为 systemd 服务并设置开机自启。以下命令在对应机器上执行（需要 root，前面加 `sudo`）。
+
+### 服务器端（VPS）
+
+隧道服务 `mining-shield-server`，以及配套的 Nginx：
+
+```bash
+systemctl start mining-shield-server      # 启动
+systemctl stop mining-shield-server       # 停止
+systemctl restart mining-shield-server    # 重启（修改 server.yaml 后需重启生效）
+systemctl status mining-shield-server     # 查看状态（active/running 为正常）
+
+systemctl restart nginx                   # 重启 Nginx（改证书或 Nginx 配置后）
+nginx -t && systemctl reload nginx        # 先测试配置再平滑重载（不断开现有连接）
+
+systemctl disable mining-shield-server    # 取消开机自启（enable 为重新开启）
+```
+
+### 本地端（矿场 Linux 机器 / WSL2）
+
+服务名 `mining-shield-agent`：
+
+```bash
+systemctl start mining-shield-agent       # 启动
+systemctl stop mining-shield-agent        # 停止
+systemctl restart mining-shield-agent     # 重启（修改 agent.yaml 后需重启生效）
+systemctl status mining-shield-agent      # 查看状态
+
+systemctl disable mining-shield-agent     # 取消开机自启（enable 为重新开启）
+```
+
+> Windows 原生 exe 方式运行的，没有 systemd 服务：直接双击/命令行运行 exe 即为启动，关闭窗口或结束进程即为停止；开机自启用任务计划程序或 NSSM 管理。
+
+### 日志排查
+
+```bash
+journalctl -u mining-shield-server -f                 # 实时跟踪日志（Ctrl+C 退出）
+journalctl -u mining-shield-agent -f
+
+journalctl -u mining-shield-server -n 100 --no-pager  # 最近 100 行
+journalctl -u mining-shield-agent --since today       # 今天的日志
+```
+
+agent 日志出现 `tunnel established` 表示隧道已建立；`tunnel disconnected, will reconnect` 表示断线，正在按 servers 列表轮换重连。
+
 ## 手动构建
 
 需要 Go 1.21+：
